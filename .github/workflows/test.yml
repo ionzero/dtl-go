@@ -1,0 +1,42 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux_amd64, os: ubuntu-latest }
+          - { platform: linux_arm64, os: ubuntu-24.04-arm }
+          - { platform: darwin_arm64, os: macos-latest }
+          - { platform: darwin_amd64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      # update.yml adds the libraries. A platform without one cannot be tested yet.
+      - name: Look for the library
+        id: library
+        run: |
+          if [ -f "lib/${{ matrix.platform }}/libdtl.a" ]; then
+            echo "found=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::there is no libdtl.a for ${{ matrix.platform }}"
+          fi
+      - if: steps.library.outputs.found == 'yes'
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet .
+          go test -race .

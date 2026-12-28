@@ -1,0 +1,52 @@
+# Brings a released version of DTL into this package, as a pull request. Start it
+# on the Actions page, with a version such as 7.0.0.
+#
+# GitHub does not run the tests for a pull request that a workflow made. Close it
+# and open it again to start them.
+name: Update DTL
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version of DTL, such as 7.0.0
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: dtl-go
+      - uses: actions/checkout@v7
+        with:
+          repository: ionzero/dtl
+          ref: v${{ inputs.version }}
+          path: dtl
+      - name: Get the libraries
+        run: |
+          gh release download "v$VERSION" --repo ionzero/dtl --dir archives \
+            --pattern "dtl-$VERSION-*.tar.gz" --pattern SHA256SUMS
+          cd archives
+          sha256sum --check --ignore-missing SHA256SUMS
+      - name: Put them in
+        run: dtl-go/update.sh dtl archives/*.tar.gz
+      - name: Open the pull request
+        working-directory: dtl-go
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "dtl-$VERSION"
+          git add --all
+          git commit --message "Update DTL to $VERSION"
+          git push origin "dtl-$VERSION"
+          gh pr create --title "Update DTL to $VERSION" \
+            --body "After merging this, tag it v$VERSION to release it."
