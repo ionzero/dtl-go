@@ -1,89 +1,143 @@
 # DTL for Go
 
-Runs DTL transforms in Go programs, with the DTL core.
+[Website](https://getdtl.org) | [The language](https://github.com/ionzero/dtl) |
+[Helpers](https://github.com/ionzero/dtl/blob/master/docs/helpers.md) |
+[Bug reports](https://github.com/ionzero/dtl/issues) |
+[Live help (Discord)](https://discord.gg/ECA4H3PuAE)
 
-```go
-engine, err := dtl.New(dtl.WithTimeLimit(time.Second))
-total, err := engine.Apply(ctx, order, "(: $price * $quantity :)")
+DTL, short for Data Transformation Language, turns data into other data. You describe the
+output that you want, and DTL makes it from the input. It is ideal for structured data from
+databases, APIs and files, whether you need simple JSON templating or intricate data
+restructuring.
+
+A transform looks like the output, with expressions between happy tags, `(:` and `:)`:
+
+```json
+{
+    "out": {
+        "name": "(: $first_name & ' ' & $last_name :)",
+        "total": "(: $price * $quantity :)",
+        "large_items": "(: grep($items '(: $item.price > 100 :)') :)"
+    }
+}
 ```
 
-`go doc -all` describes everything, and `example_test.go` has more examples.
+Transforms are data. You can keep them in a file or a database, and change them without a new
+build of your program. The same transform gives the same result in each language that has a
+DTL package. [Learn DTL in ten minutes](https://github.com/ionzero/dtl#learn-dtl-in-ten-minutes)
+shows you the language.
 
-## Using it
+## Use DTL
 
 ```sh
 go get ionzero.com/dtl/v7
 ```
 
-Programs say `import "ionzero.com/dtl/v7"`, and then `dtl.New()`. The `/v7` is how Go tells
-versions apart that do not go together.
+```go
+package main
 
-This uses cgo, so it needs a C compiler, and Go 1.24 or later. The DTL core comes with
-the package, already built, in `lib/`, and becomes part of the program.
+import (
+	"context"
+	"fmt"
+	"time"
 
-It works on Linux with glibc 2.34 or later on x86-64. `link.go` also has ARM and macOS,
-which have no library in `lib/` yet. Windows is not there yet. For any other platform,
-install `libdtl` and use `-tags dtl_system`.
+	"ionzero.com/dtl/v7"
+)
 
-## Developing and releasing
-
-Everything about the language is in [ionzero/dtl](https://github.com/ionzero/dtl), as are
-the issues. Three things here come from it: the libraries, `dtl.h` and `conformance/`.
-`update.sh` replaces them. To try a change to the core:
-
-```sh
-../dtl/crates/dtl-c/package.sh /tmp/dtl
-./update.sh ../dtl /tmp/dtl/*.tar.gz && go test
+func main() {
+	engine, err := dtl.New(dtl.WithTimeLimit(time.Second))
+	if err != nil {
+		panic(err)
+	}
+	order := map[string]any{"price": 2.5, "quantity": 4}
+	total, err := engine.Apply(context.Background(), order, "(: $price * $quantity :)")
+	fmt.Println(total, err) // 10 <nil>
+}
 ```
 
-A release has the version of the DTL inside it. After a release of DTL, start *Update DTL*
-on the Actions page. It makes a pull request with the libraries for all platforms. Merge
-it, and tag it with the same version, such as `v7.0.0`. The pages at `ionzero.com/dtl` and
-`ionzero.com/dtl/v7` tell Go where this repository is. Both need this in their `<head>`:
+Make one engine, and use it for all your transforms. An engine keeps the expressions that it
+knows. Many goroutines can use it at the same time.
 
-```html
-<meta name="go-import" content="ionzero.com/dtl git https://github.com/ionzero/dtl-go">
+This package uses cgo. Thus you must have:
+
+- Go 1.24 or later
+- A C compiler
+- Linux on x86-64, with glibc 2.34 or later
+
+The DTL library is in this package, and becomes a part of your program. For a different
+platform, install [libdtl](https://github.com/ionzero/dtl/blob/master/crates/dtl-c/README.md)
+and use the build tag `dtl_system`. Windows is not available.
+
+## The functions
+
+| Function | Result |
+| --- | --- |
+| `engine.Apply(ctx, input, transform, options...)` | The output, as Go data |
+| `engine.ApplyTo(ctx, &target, input, transform, options...)` | The output, in your own type |
+| `engine.Validate(transform)` | The errors in a transform. DTL does not run it |
+| `engine.Register(name, kind, helper)` | An error if the helper is not correct |
+| `dtl.NewValue(data)` | Data that DTL can use many times and converts only once |
+| `dtl.HostControl(data)` | Input that stays in Go. DTL copies only the parts that it uses |
+
+Give options to `dtl.New()` for all runs, or to `Apply()` for one run. For example,
+`WithTimezone()` sets the time zone, and `WithName()` selects the transform to start with.
+[The settings](https://github.com/ionzero/dtl/blob/master/docs/running-transforms.md#settings)
+are the same in all languages. `go doc -all ionzero.com/dtl/v7` shows the full documentation.
+
+**If you do not know who wrote a transform, use `WithTimeLimit()`.**
+
+## Add your own helpers
+
+A helper is a function that expressions can use. `Register()` adds a helper for one type of
+first argument. `dtl.KindAny` is for all types:
+
+```go
+prices := map[string]float64{"tea": 3, "coffee": 4}
+
+err = engine.Register("price_of", dtl.KindText, func(call *dtl.Call, args []any) (any, error) {
+	if price, ok := prices[args[0].(string)]; ok {
+		return price, nil
+	}
+	return dtl.Undefined, nil
+})
+
+// (: price_of($item) * $quantity :)
 ```
 
-## Good to know
+Register all helpers before you use the engine for the first time.
 
-- **Numbers** are exact in DTL, so they come back as `json.Number`. `ApplyTo` puts
-  results into your own types.
-- **Missing data** gives `dtl.Undefined`, which is not an error.
-- **The order of keys**: Go's maps have none, so DTL gets their keys sorted. JSON text
-  as `json.RawMessage` keeps its order, both going in and coming out.
-- **Stopping**: a run stops when its context is done.
-- **Helpers** are added with `Register`, before the engine is first used. They get
-  copies of their arguments, so avoid giving them all of a large input.
-- **Panics** in a helper come out of `Apply`, as if DTL were not in between.
+## Know your data
+
+- **Data that is not there** gives `dtl.Undefined`. It is not an error.
+- **Errors:** Use `errors.Is()` to find the cause of an error, for example
+  `errors.Is(err, dtl.ErrParse)`.
+- **Numbers** are exact in DTL. A result is a `json.Number`. `ApplyTo()` puts results in your
+  own types.
+- **Object keys:** A Go map has no sequence, so DTL gets the keys in alphabetical order. If the
+  sequence is important, use a `json.RawMessage`.
+- **Stop a run:** A run stops when its context is done.
+- **Panics:** If a helper panics, the panic goes through `Apply()` to your code.
 
 ## Speed
 
-100,000 rows of four fields, on a small server with two cores:
+This table shows the time for 100,000 rows of four fields on a small server.
 
-| | Copied in | `HostControl` |
-| --- | --- | --- |
-| One field of the last row | 300 ms | 0.007 ms |
-| Test one field of every row | 380 ms | 540 ms |
+| Transform | A usual call | With `HostControl` | With `NewValue` |
+| --- | --- | --- | --- |
+| Get one field of the last row | 300 ms | 0.007 ms | |
+| Examine one field of each row | 380 ms | 540 ms | 82 ms |
 
-A `dtl.Value` is only copied once: with one, the second line takes 82 ms. A small
-transform takes about 4 microseconds.
+- Use `HostControl()` if the input is large and the transform uses only a small part of it.
+- Use `NewValue()` if you use the same data or the same transforms many times.
+- A small transform takes approximately 4 microseconds.
 
-## Source files
+## Get help
 
-| File | Job |
-| --- | --- |
-| `dtl.go`, `option.go`, `validate.go` | The engine, its options, and checking transforms |
-| `value.go`, `errors.go` | `Value`, `Undefined`, kinds and errors |
-| `encode.go` | Go data to DTL |
-| `decode.go` | DTL to Go data |
-| `helper.go` | Helpers written in Go |
-| `host.go` | Input that stays in Go |
-| `run.go` | One run: its options, stopping, panics |
-| `callbacks.go` | What the core calls while a transform runs |
-| `bridge.c`, `bridge.h` | The C between Go and the core |
-| `link.go`, `link_system.go` | Linking the core |
-| `dtl.h`, `lib/`, `conformance/` | Copies from the core, made by `update.sh` |
+If you want help, or if you have an idea, talk with us on the
+[DTL Discord](https://discord.gg/ECA4H3PuAE). If you find a bug, please open an
+[issue](https://github.com/ionzero/dtl/issues). If you want to change this package, read
+[Development](docs/development.md).
 
-`conformance_test.go` runs the transforms that every implementation of DTL must pass,
-with the input copied and with it left in place.
+## License
+
+LGPL 2.1 or later. See [LICENSE](LICENSE).
