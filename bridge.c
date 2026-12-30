@@ -81,6 +81,13 @@ void bridge_set_debug(dtl_options *options, uintptr_t handle) {
     dtl_options_set_debug(options, debug, (void *)handle);
 }
 
+static void warn(void *data, const char *advice, size_t length) {
+    goWarn((uintptr_t)data, (char *)advice, length);
+}
+void bridge_set_warn(dtl_options *options, uintptr_t handle) {
+    dtl_options_set_warn(options, warn, (void *)handle);
+}
+
 static int64_t tell_time(void *data) { return goClock((uintptr_t)data); }
 void bridge_set_clock(dtl_options *options, uintptr_t handle) {
     dtl_options_set_clock(options, tell_time, (void *)handle);

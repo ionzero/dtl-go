@@ -151,6 +151,20 @@ func TestTheHostProvidesTimeChanceAndDebugging(t *testing.T) {
 	}
 }
 
+func TestOldNamesWorkAndGiveAWarning(t *testing.T) {
+	var seen []string
+	engine, err := New(WithWarn(func(advice string) { seen = append(seen, advice) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		gives(t, engine, []any{"a"}, "map($. '(: $index & $item :)')", []any{"0a"})
+	}
+	if !reflect.DeepEqual(seen, []string{"$index is deprecated, use @index: (: $index & $item :)"}) {
+		t.Error(seen)
+	}
+}
+
 func TestTheContextStopsARun(t *testing.T) {
 	engine := newEngine(t)
 	forever := "(: repeat(1000000000000 1 '(: $. + 1 :)') :)"

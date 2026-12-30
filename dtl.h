@@ -16,8 +16,9 @@
  *   Do not register helpers or change settings while it is in use. A value can
  *   be read by many threads, but built by only one.
  *   Each call to dtl_apply() does its work, and calls your functions, on the thread
- *   that called it. If a later version can use more threads for one call, that
- *   will be a setting that is off until you turn it on.
+ *   that called it. With the setting DTL_THREADS, DTL uses more threads for long
+ *   lists. It can then call your functions on several threads at the same time, and
+ *   on threads that you did not make. The result is the same.
  */
 #ifndef DTL_H
 #define DTL_H
@@ -156,7 +157,14 @@ typedef enum {
     DTL_MAX_TOTAL_SIZE = 6,      /* in bytes; 250 million by default */
     /* How much to remember of input that stays with the host, in bytes. 16
      * million by default, and 0 remembers nothing. */
-    DTL_HOST_CACHE_SIZE = 7
+    DTL_HOST_CACHE_SIZE = 7,
+    /* How many threads the engine can use, together with those that call it. 1 by
+     * default, which adds none. More than 1 divides the lists that map(), grep(),
+     * group() and sort_by() get, if they are longer than DTL_BATCH_SIZE. See Threads,
+     * at the start, for what that asks of your functions. */
+    DTL_THREADS = 8,
+    /* How many items a thread does at a time. 1000 by default. */
+    DTL_BATCH_SIZE = 9
 } dtl_setting;
 
 /* ---- Engine ---- */
@@ -186,6 +194,12 @@ void dtl_options_set_debug(dtl_options *options,
                            void (*debug)(void *data, const char *label, size_t label_length,
                                          const dtl_value *value),
                            void *data);
+/* Receives advice about a transform from dtl-core. It has the expression in it.
+ * An engine gives each advice once. The text is borrowed. Without this, there is
+ * no advice. */
+void dtl_options_set_warn(dtl_options *options,
+                          void (*warn)(void *data, const char *advice, size_t length),
+                          void *data);
 /* Gives the time in milliseconds since 1970, instead of the system clock. */
 void dtl_options_set_clock(dtl_options *options, int64_t (*clock)(void *data), void *data);
 /* Fills a buffer with random bytes, instead of the system. */
@@ -211,7 +225,8 @@ dtl_value *dtl_apply(const dtl_engine *engine, const dtl_value *input, const dtl
  * used. The result is a complete copy, the same as dtl_apply() gives.
  *
  * The data must not change during the call. The functions are only called during
- * it, on the same thread. The same data can be asked for more than once. */
+ * it, on the same thread unless you set DTL_THREADS. The same data can be asked for
+ * more than once. */
 
 /* A step into the data: a key of an object, or if `key` is NULL a position in
  * an array. */

@@ -30,6 +30,7 @@ bool bridge_register(dtl_engine *engine, const char *name, size_t length, dtl_ki
                      uintptr_t handle);
 void bridge_set_data(dtl_options *options, uintptr_t handle);
 void bridge_set_debug(dtl_options *options, uintptr_t handle);
+void bridge_set_warn(dtl_options *options, uintptr_t handle);
 void bridge_set_clock(dtl_options *options, uintptr_t handle);
 void bridge_set_random(dtl_options *options, uintptr_t handle);
 dtl_value *bridge_apply_host(const dtl_engine *engine, uintptr_t handle,

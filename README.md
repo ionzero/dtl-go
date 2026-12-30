@@ -115,6 +115,8 @@ Register all helpers before you use the engine for the first time.
   own types.
 - **Object keys:** A Go map has no sequence, so DTL gets the keys in alphabetical order. If the
   sequence is important, use a `json.RawMessage`.
+- **Warnings:** Issues that the dtl-core identifies with transforms provided.
+  `WithWarn()` tells your program which expressions to change.
 - **Stop a run:** A run stops when its context is done.
 - **Panics:** If a helper panics, the panic goes through `Apply()` to your code.
 

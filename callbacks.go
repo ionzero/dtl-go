@@ -45,6 +45,12 @@ func goDebug(handle C.uintptr_t, label *C.char, length C.size_t, value *C.dtl_va
 	run.guard(func() { run.debug(copyText(label, length), decode(value)) })
 }
 
+//export goWarn
+func goWarn(handle C.uintptr_t, advice *C.char, length C.size_t) {
+	run := runOf(handle)
+	run.guard(func() { run.warn(copyText(advice, length)) })
+}
+
 //export goClock
 func goClock(handle C.uintptr_t) (now C.int64_t) {
 	run := runOf(handle)

@@ -65,6 +65,9 @@ func (run *run) setOptions(handle C.uintptr_t) {
 	if run.debug != nil {
 		C.bridge_set_debug(run.options, handle)
 	}
+	if run.warn != nil {
+		C.bridge_set_warn(run.options, handle)
+	}
 	if run.clock != nil {
 		C.bridge_set_clock(run.options, handle)
 	}

@@ -22,6 +22,7 @@ type choices struct {
 	name     string
 	timezone string
 	debug    func(label string, value any)
+	warn     func(advice string)
 	clock    func() time.Time
 	random   func(buffer []byte)
 	err      error
@@ -121,6 +122,12 @@ func WithTimezone(name string) Option {
 // nowhere.
 func WithDebug(debug func(label string, value any)) Option {
 	return func(chosen *choices) { chosen.debug = debug }
+}
+
+// WithWarn receives advice about transforms from dtl-core.
+// An engine gives each piece of advice once. By default it goes nowhere.
+func WithWarn(warn func(advice string)) Option {
+	return func(chosen *choices) { chosen.warn = warn }
 }
 
 // WithClock is what the transform sees as the time, instead of the system clock.
